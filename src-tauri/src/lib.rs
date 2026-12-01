@@ -241,11 +241,18 @@ fn spawn_sampler(app: AppHandle) {
 pub fn run() {
     let args: Vec<String> = std::env::args().collect();
     let as_taskmgr = ifeo::launched_as_taskmgr(&args);
-    let force_minimized = args.iter().any(|a| a == "--minimized");
+    let open_mini = args.iter().any(|a| a == "--mini");
+    let force_minimized = open_mini || args.iter().any(|a| a == "--minimized");
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            show_main_window(app);
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // A second launch (e.g. Ctrl+Shift+Esc while Nexus runs in the tray)
+            // focuses the existing window; `--mini` opens the mini monitor.
+            if argv.iter().any(|a| a == "--mini") {
+                toggle_mini(app, None);
+            } else {
+                show_main_window(app);
+            }
         }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -283,6 +290,9 @@ pub fn run() {
                     let _ = w.show();
                     let _ = w.set_focus();
                 }
+            }
+            if open_mini {
+                toggle_mini(&handle, None);
             }
             spawn_sampler(handle);
             Ok(())
