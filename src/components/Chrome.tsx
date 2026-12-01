@@ -15,9 +15,11 @@ interface TitleBarProps {
   onQuery: (q: string) => void;
   paused: boolean;
   onPause: () => void;
+  onRunTask: () => void;
+  onShortcuts: () => void;
 }
 
-export const TitleBar = forwardRef<HTMLInputElement, TitleBarProps>(function TitleBar({ backend, query, onQuery, paused, onPause }, searchRef) {
+export const TitleBar = forwardRef<HTMLInputElement, TitleBarProps>(function TitleBar({ backend, query, onQuery, paused, onPause, onRunTask, onShortcuts }, searchRef) {
   const { t } = useT();
   const [maximized, setMaximized] = useState(false);
   useEffect(() => {
@@ -39,7 +41,7 @@ export const TitleBar = forwardRef<HTMLInputElement, TitleBarProps>(function Tit
         <Icon name="search" size={15} />
         <input ref={searchRef} value={query} placeholder={t('title.search')} aria-label={t('common.search')} onChange={(e) => onQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && onQuery('')} />
         {query ? (
-          <button className="icon-btn" aria-label="Clear" onClick={() => onQuery('')}>
+          <button className="icon-btn" aria-label={t('keys.clearSearch')} onClick={() => onQuery('')}>
             <Icon name="close" size={13} />
           </button>
         ) : (
@@ -47,7 +49,13 @@ export const TitleBar = forwardRef<HTMLInputElement, TitleBarProps>(function Tit
         )}
       </div>
       <div className="title-actions">
-        <button className={`icon-btn pause${paused ? ' paused' : ''}`} title={paused ? t('title.resume') : t('title.pause')} aria-label={paused ? t('title.resume') : t('title.pause')} onClick={onPause}>
+        <button className="icon-btn" title={t('title.runTask')} aria-label={t('title.runTask')} onClick={onRunTask}>
+          <Icon name="plus" size={16} />
+        </button>
+        <button className="icon-btn" title={t('title.shortcuts')} aria-label={t('title.shortcuts')} onClick={onShortcuts}>
+          <Icon name="keyboard" size={16} />
+        </button>
+        <button className={`icon-btn pause${paused ? ' paused' : ''}`} title={`${paused ? t('title.resume') : t('title.pause')} (Ctrl+P)`} aria-label={paused ? t('title.resume') : t('title.pause')} onClick={onPause}>
           <Icon name={paused ? 'play' : 'pause'} size={15} />
         </button>
         <div className="win-controls">
@@ -96,7 +104,10 @@ export function Sidebar({ page, onPage }: { page: PageId; onPage: (p: PageId) =>
           <b>{formatPercent(memPct)}</b>
         </div>
       </div>
-      {item('settings', 'settings', 'nav.settings')}
+      <div className="nav-items">
+        {item('settings', 'settings', 'nav.settings')}
+        {item('about', 'info', 'nav.about')}
+      </div>
     </nav>
   );
 }
