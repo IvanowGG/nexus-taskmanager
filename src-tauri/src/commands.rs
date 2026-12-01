@@ -10,7 +10,7 @@ use crate::startup::{self, Source, StartupItem};
 use crate::win::elevation::is_elevated;
 use crate::win::icons::{self, FileMeta};
 use crate::win::proc_ops::{self, OpError, Priority};
-use crate::win::{services, sessions};
+use crate::win::{services, sessions, shell};
 use crate::AppState;
 use serde::Serialize;
 use serde_json::Value;
@@ -325,6 +325,20 @@ pub async fn taskmgr_set(replace: bool) -> Result<ReplacementStatus, String> {
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// "Run new task": starts a program, folder, document or URL like Win+R.
+#[tauri::command]
+pub async fn run_task(command: String, admin: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || shell::run_task(&command, admin))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Opens one of the project's pages (About page links) in the browser.
+#[tauri::command]
+pub fn open_url(url: String) -> Result<(), String> {
+    shell::open_url(&url)
 }
 
 #[tauri::command]

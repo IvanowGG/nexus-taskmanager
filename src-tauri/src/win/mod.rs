@@ -8,6 +8,7 @@ pub mod pdh;
 pub mod proc_ops;
 pub mod services;
 pub mod sessions;
+pub mod shell;
 pub mod windows_list;
 
 use windows::core::PCWSTR;

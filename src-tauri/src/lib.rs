@@ -335,6 +335,8 @@ pub fn run() {
             commands::list_sessions,
             commands::taskmgr_status,
             commands::taskmgr_set,
+            commands::run_task,
+            commands::open_url,
             commands::show_main,
             commands::hide_mini,
             commands::quit_app,
