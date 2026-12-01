@@ -2,7 +2,7 @@
 //! system-wide thread/handle counts.
 
 use super::{from_wide_ptr, WideString};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use windows::Win32::System::Performance::{
     PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW,
     PdhOpenQueryW, PDH_FMT, PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY,
@@ -28,6 +28,10 @@ pub struct PdhSample {
     pub disks: Vec<DiskCounters>,
     pub threads: u64,
     pub handles: u64,
+    /// Per-process GPU utilization (busiest engine), like Task Manager.
+    pub gpu_by_pid: HashMap<u32, f32>,
+    /// Per-process GPU memory (local/dedicated usage) in bytes.
+    pub gpu_mem_by_pid: HashMap<u32, u64>,
 }
 
 pub struct PdhCollector {
@@ -37,6 +41,8 @@ pub struct PdhCollector {
     write: Option<PDH_HCOUNTER>,
     threads: Option<PDH_HCOUNTER>,
     handles: Option<PDH_HCOUNTER>,
+    gpu_engine: Option<PDH_HCOUNTER>,
+    gpu_mem: Option<PDH_HCOUNTER>,
 }
 
 // SAFETY: PDH handles are only used from the thread that owns the collector.
@@ -62,6 +68,8 @@ impl PdhCollector {
                 write: add(r"\PhysicalDisk(*)\Disk Write Bytes/sec"),
                 threads: add(r"\System\Threads"),
                 handles: add(r"\Process(_Total)\Handle Count"),
+                gpu_engine: add(r"\GPU Engine(*)\Utilization Percentage"),
+                gpu_mem: add(r"\GPU Process Memory(*)\Local Usage"),
             };
             let _ = PdhCollectQueryData(query);
             Some(me)
@@ -120,6 +128,14 @@ impl PdhCollector {
             disks: merge_disks(&idle, &read, &write),
             threads: single(self.threads),
             handles: single(self.handles),
+            gpu_by_pid: gpu_per_pid(&Self::array(self.gpu_engine)),
+            gpu_mem_by_pid: Self::array(self.gpu_mem)
+                .into_iter()
+                .filter_map(|(k, v)| Some((instance_pid(&k)?, v.max(0.0) as u64)))
+                .fold(HashMap::new(), |mut m, (pid, v)| {
+                    *m.entry(pid).or_insert(0) += v;
+                    m
+                }),
         }
     }
 }
@@ -150,6 +166,29 @@ pub fn merge_disks(
         })
         .collect();
     out.sort_by_key(|d| disk_index(&d.instance));
+    out
+}
+
+/// PID from a GPU counter instance like `pid_1234_luid_0x0_0x1_phys_0_eng_3_engtype_3D`.
+pub fn instance_pid(instance: &str) -> Option<u32> {
+    instance
+        .strip_prefix("pid_")?
+        .split('_')
+        .next()?
+        .parse()
+        .ok()
+}
+
+/// Per-process GPU usage: the busiest single engine of each process.
+/// (Summing engines, as some tools do, can exceed 100%.)
+pub fn gpu_per_pid(engines: &BTreeMap<String, f64>) -> HashMap<u32, f32> {
+    let mut out: HashMap<u32, f32> = HashMap::new();
+    for (name, v) in engines {
+        if let Some(pid) = instance_pid(name) {
+            let e = out.entry(pid).or_insert(0.0);
+            *e = e.max(v.clamp(0.0, 100.0) as f32);
+        }
+    }
     out
 }
 
@@ -197,6 +236,23 @@ mod tests {
     fn idle_above_100_clamps_to_zero_active() {
         let disks = merge_disks(&m(&[("0 C:", 130.0)]), &m(&[]), &m(&[]));
         assert_eq!(disks[0].active, 0.0);
+    }
+
+    #[test]
+    fn gpu_usage_is_the_busiest_engine_per_process() {
+        let e = m(&[
+            ("pid_10_luid_0x0_0xA_phys_0_eng_0_engtype_3D", 40.0),
+            ("pid_10_luid_0x0_0xA_phys_0_eng_1_engtype_VideoDecode", 70.0),
+            ("pid_10_luid_0x0_0xA_phys_0_eng_2_engtype_Copy", 30.0),
+            ("pid_20_luid_0x0_0xA_phys_0_eng_0_engtype_3D", 150.0),
+            ("garbage", 99.0),
+        ]);
+        let g = gpu_per_pid(&e);
+        assert_eq!(g[&10], 70.0);
+        assert_eq!(g[&20], 100.0);
+        assert_eq!(g.len(), 2);
+        assert_eq!(instance_pid("pid_77_luid_0x0_0x1_phys_0"), Some(77));
+        assert_eq!(instance_pid("_Total"), None);
     }
 
     #[test]

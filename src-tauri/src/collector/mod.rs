@@ -118,7 +118,7 @@ impl Collector {
         if let Some(g) = self.gpus.as_mut() {
             g.refresh(true);
         }
-        let pdh = self.pdh.as_mut().map(|p| p.sample()).unwrap_or_default();
+        let mut pdh = self.pdh.as_mut().map(|p| p.sample()).unwrap_or_default();
 
         let cpus = self.sys.cpus();
         let cpu = CpuSample {
@@ -173,7 +173,7 @@ impl Collector {
             })
             .collect();
 
-        let gpus = self
+        let gpus: Vec<GpuSample> = self
             .gpus
             .as_ref()
             .map(|g| {
@@ -190,7 +190,11 @@ impl Collector {
             })
             .unwrap_or_default();
 
-        let processes = with_processes.then(|| self.processes(elapsed_ms));
+        let gpu_by_pid = std::mem::take(&mut pdh.gpu_by_pid);
+        let gpu_mem_by_pid = std::mem::take(&mut pdh.gpu_mem_by_pid);
+        let has_gpu = !gpus.is_empty();
+        let processes = with_processes
+            .then(|| self.processes(elapsed_ms, has_gpu, &gpu_by_pid, &gpu_mem_by_pid));
         let process_count = processes
             .as_ref()
             .map(Vec::len)
@@ -212,16 +216,20 @@ impl Collector {
         }
     }
 
-    fn processes(&mut self, elapsed_ms: u64) -> Vec<ProcessRow> {
+    fn processes(
+        &mut self,
+        elapsed_ms: u64,
+        has_gpu: bool,
+        gpu_by_pid: &HashMap<u32, f32>,
+        gpu_mem_by_pid: &HashMap<u32, u64>,
+    ) -> Vec<ProcessRow> {
         let kind = ProcessRefreshKind::nothing()
             .with_cpu()
             .with_memory()
             .with_disk_usage()
             .with_exe(UpdateKind::OnlyIfNotSet)
             .with_cmd(UpdateKind::OnlyIfNotSet)
-            .with_user(UpdateKind::OnlyIfNotSet)
-            .with_gpu_usage()
-            .with_gpu_memory();
+            .with_user(UpdateKind::OnlyIfNotSet);
         self.sys
             .refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
         let cores = self.sys.cpus().len().max(1);
@@ -268,8 +276,8 @@ impl Collector {
                 virtual_memory: p.virtual_memory(),
                 disk_read_bps: per_second(disk.read_bytes, elapsed_ms),
                 disk_write_bps: per_second(disk.written_bytes, elapsed_ms),
-                gpu: p.gpu_usage(),
-                gpu_memory: p.gpu_memory(),
+                gpu: has_gpu.then(|| gpu_by_pid.get(&pid).copied().unwrap_or(0.0)),
+                gpu_memory: gpu_mem_by_pid.get(&pid).copied(),
                 connections: connections.get(&pid).copied().unwrap_or(0),
                 status: if window.is_some_and(|w| w.hung) {
                     "notResponding"
