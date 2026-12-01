@@ -1,0 +1,41 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Windows installers
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Build and publish installers
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: Nexus Task Manager ${{ github.ref_name }}
+          releaseBody: |
+            Windows installers for Nexus Task Manager ${{ github.ref_name }}.
+
+            - `*-setup.exe` — NSIS installer (per-user, no admin needed)
+            - `*.msi` — MSI package
+
+            See CHANGELOG.md for what changed. To make Ctrl+Shift+Esc open Nexus, use Settings -> Replace Task Manager.
+          releaseDraft: false
+          prerelease: false
