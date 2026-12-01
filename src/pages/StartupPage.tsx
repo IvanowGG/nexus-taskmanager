@@ -71,7 +71,7 @@ export function StartupPage({ query }: { query: string }) {
           <Icon name="refresh" size={15} /> {t('common.refresh')}
         </button>
       </header>
-      <div className="card list-card">
+      <div className="card list-card scroll-card">
         <div className="list-head startup-grid">
           <span>{t('col.name')}</span>
           <span>{t('startup.publisher')}</span>
@@ -79,38 +79,40 @@ export function StartupPage({ query }: { query: string }) {
           <span>{t('startup.command')}</span>
           <span className="right">{t('startup.status')}</span>
         </div>
-        {items && shown.length === 0 && <div className="table-empty">{query ? t('common.noMatches', { q: query }) : t('common.empty')}</div>}
-        {shown.map((item) => {
-          const meta = getMeta(item.exe);
-          const key = `${item.source}:${item.name}`;
-          return (
-            <div key={key} className={`list-row startup-grid${item.enabled ? '' : ' off'}`}>
-              <span className="cell-name">
-                <AppIcon exe={item.exe} name={item.name} size={22} />
-                <span>
-                  <b>{meta?.description || item.name.replace(/\.lnk$/i, '')}</b>
-                  <small className="muted">{item.name}</small>
-                </span>
-              </span>
-              <span className="muted ellipsis">{meta?.company ?? '—'}</span>
-              <span className="scope">
-                {t(SCOPE[item.source])}
-                {item.needsAdmin && (
-                  <span className="admin-badge" title={t('common.admin')}>
-                    <Icon name="shield" size={13} />
+        <div className="list-scroll">
+          {items && shown.length === 0 && <div className="table-empty">{query ? t('common.noMatches', { q: query }) : t('common.empty')}</div>}
+          {shown.map((item) => {
+            const meta = getMeta(item.exe);
+            const key = `${item.source}:${item.name}`;
+            return (
+              <div key={key} className={`list-row startup-grid${item.enabled ? '' : ' off'}`}>
+                <span className="cell-name">
+                  <AppIcon exe={item.exe} name={item.name} size={22} />
+                  <span>
+                    <b>{meta?.description || item.name.replace(/\.lnk$/i, '')}</b>
+                    <small className="muted">{item.name}</small>
                   </span>
-                )}
-              </span>
-              <code className="ellipsis" title={item.command}>
-                {item.command}
-              </code>
-              <span className="right status-cell">
-                <span className={item.enabled ? 'on-label' : 'off-label'}>{item.enabled ? t('common.enabled') : t('common.disabled')}</span>
-                <Toggle checked={item.enabled} disabled={busy === key} label={item.name} onChange={(v) => void toggle(item, v)} />
-              </span>
-            </div>
-          );
-        })}
+                </span>
+                <span className="muted ellipsis">{meta?.company ?? '—'}</span>
+                <span className="scope">
+                  {t(SCOPE[item.source])}
+                  {item.needsAdmin && (
+                    <span className="admin-badge" title={t('common.admin')}>
+                      <Icon name="shield" size={13} />
+                    </span>
+                  )}
+                </span>
+                <code className="ellipsis" title={item.command}>
+                  {item.command}
+                </code>
+                <span className="right status-cell">
+                  <span className={item.enabled ? 'on-label' : 'off-label'}>{item.enabled ? t('common.enabled') : t('common.disabled')}</span>
+                  <Toggle checked={item.enabled} disabled={busy === key} label={item.name} onChange={(v) => void toggle(item, v)} />
+                </span>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

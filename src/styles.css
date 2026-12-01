@@ -538,6 +538,15 @@ kbd {
   padding: 20px 24px 18px;
   overflow: auto;
 }
+/* Page sections keep their natural height and the page scrolls. Flex items
+   with `overflow` other than visible (cards that clip rounded corners) have an
+   automatic minimum height of 0, so without this they are squashed to fit the
+   window and their content is clipped where the mouse wheel cannot reach it.
+   Regions that fill the page and scroll on their own (.scroll-card, .ptable,
+   .perf-layout) opt back in with `flex: 1; min-height: 0`. */
+.page > * {
+  flex-shrink: 0;
+}
 .page-processes {
   overflow: hidden;
 }
@@ -1405,8 +1414,9 @@ kbd {
 :root[data-density='spacious'] .list-row {
   min-height: 60px;
 }
+/* Fits the smallest window (940 px, collapsed sidebar) without clipping the toggles. */
 .startup-grid {
-  grid-template-columns: minmax(220px, 1.4fr) minmax(120px, 0.8fr) 170px minmax(180px, 1.6fr) 170px;
+  grid-template-columns: minmax(180px, 1.4fr) minmax(100px, 0.8fr) minmax(130px, 170px) minmax(120px, 1.6fr) 150px;
 }
 .services-grid {
   grid-template-columns: minmax(240px, 1.6fr) minmax(140px, 1fr) 120px 120px 80px;
