@@ -244,6 +244,8 @@ export function ProcessTable(p: ProcessTableProps) {
   }, []);
 
   const template = `minmax(260px, 1fr) ${p.columns.map((c) => COLUMNS[c].width).join(' ')}`;
+  // Every row is its own grid, so pin the width: long names must not stretch one row.
+  const minWidth = 260 + p.columns.reduce((sum, c) => sum + parseInt(COLUMNS[c].width, 10), 0);
   const total = p.rows.length * p.rowHeight;
   const overscan = 8;
   const start = Math.max(0, Math.floor(scroll / p.rowHeight) - overscan);
@@ -322,7 +324,7 @@ export function ProcessTable(p: ProcessTableProps) {
   };
 
   const header = (
-    <div className="tr thead" role="row" style={{ gridTemplateColumns: template }}>
+    <div className="tr thead" role="row" style={{ gridTemplateColumns: template, minWidth }}>
       {(['name', ...p.columns] as ('name' | ColumnId)[]).map((c) => {
         const key: SortKey = c === 'name' ? 'name' : COLUMNS[c].sort;
         const active = p.sort.key === key;
@@ -361,7 +363,7 @@ export function ProcessTable(p: ProcessTableProps) {
         onScroll={(e) => setScroll(e.currentTarget.scrollTop)}
       >
         {header}
-        <div className="tbody" style={{ height: total }}>
+        <div className="tbody" style={{ height: total, minWidth }}>
           {p.rows.slice(start, end).map((row, i) => (
             <Row
               key={row.key}
@@ -374,7 +376,7 @@ export function ProcessTable(p: ProcessTableProps) {
               onSelect={p.onSelect}
               onToggle={p.onToggle}
               onContext={p.onContext}
-              style={{ transform: `translateY(${(start + i) * p.rowHeight}px)`, gridTemplateColumns: template }}
+              style={{ transform: `translateY(${(start + i) * p.rowHeight}px)`, gridTemplateColumns: template, minWidth }}
             />
           ))}
         </div>

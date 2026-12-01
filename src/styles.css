@@ -812,7 +812,6 @@ kbd {
 .tr {
   display: grid;
   align-items: center;
-  min-width: max-content;
   width: 100%;
 }
 .thead {

@@ -61,6 +61,8 @@ pub fn interesting_interface(name: &str, rx_total: u64, tx_total: u64) -> bool {
         "kernel debug",
         "6to4",
         "pseudo",
+        "npcap",
+        "-0000",
     ];
     rx_total + tx_total > 0 && !noise.iter().any(|n| lower.contains(n))
 }
@@ -408,6 +410,11 @@ mod tests {
         assert!(interesting_interface("Ethernet", 10, 0));
         assert!(!interesting_interface("Ethernet", 0, 0));
         assert!(!interesting_interface("Loopback Pseudo-Interface 1", 5, 5));
+        assert!(!interesting_interface(
+            "Ethernet-Npcap Packet Driver (NPCAP)-0000",
+            5,
+            5
+        ));
         assert!(!interesting_interface(
             "Wi-Fi-WFP Native MAC Layer LightWeight Filter-0000",
             5,
