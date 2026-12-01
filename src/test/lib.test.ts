@@ -143,10 +143,11 @@ describe('i18n', () => {
 });
 
 describe('store', () => {
-  const empty: LiveState = { snapshot: null, processes: [], history: { ts: [], cpu: [], cores: [], mem: [], disks: {}, net: {}, gpus: {} }, tick: 0 };
+  // appendSnapshot appends to the series arrays in place, so every test needs a fresh state.
+  const fresh = (): LiveState => ({ snapshot: null, processes: [], history: { ts: [], cpu: [], cores: [], mem: [], disks: {}, net: {}, gpus: {} }, tick: 0 });
   it('appends history and keeps series aligned', () => {
     const base = makeMockProcesses();
-    let s = empty;
+    let s = fresh();
     for (let i = 1; i <= 5; i++) s = appendSnapshot(s, makeMockSnapshot(i, base));
     expect(s.tick).toBe(5);
     expect(s.history.cpu).toHaveLength(5);
@@ -157,7 +158,7 @@ describe('store', () => {
   });
   it('keeps the last process list on light samples and caps history', () => {
     const base = makeMockProcesses();
-    let s = appendSnapshot(empty, makeMockSnapshot(1, base));
+    let s = appendSnapshot(fresh(), makeMockSnapshot(1, base));
     s = appendSnapshot(s, { ...makeMockSnapshot(2, base), processes: null });
     expect(s.processes.length).toBe(base.length);
     for (let i = 0; i < MAX_HISTORY + 20; i++) s = appendSnapshot(s, makeMockSnapshot(i, base));
