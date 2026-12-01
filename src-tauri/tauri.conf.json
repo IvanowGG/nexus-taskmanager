@@ -1,0 +1,56 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Nexus Task Manager",
+  "version": "1.0.0",
+  "identifier": "dev.ivanowgg.nexus-taskmanager",
+  "mainBinaryName": "nexus-taskmanager",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1430",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Nexus Task Manager",
+        "width": 1320,
+        "height": 840,
+        "minWidth": 940,
+        "minHeight": 600,
+        "center": true,
+        "decorations": false,
+        "shadow": true,
+        "visible": false,
+        "backgroundColor": "#0b0d14"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "publisher": "Ivailo Ivanov",
+    "copyright": "Copyright (c) 2026 Ivailo Ivanov. MIT License.",
+    "category": "Utility",
+    "shortDescription": "A beautiful, themeable replacement for the Windows Task Manager",
+    "longDescription": "Nexus Task Manager is a modern, themeable process and performance monitor for Windows that can replace the built-in Task Manager (Ctrl+Shift+Esc).",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
+      }
+    }
+  }
+}
