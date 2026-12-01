@@ -141,7 +141,7 @@ describe('pages', () => {
     expect(screen.getByTestId('theme')).toHaveTextContent('ember');
     await userEvent.click(screen.getByRole('button', { name: /custom/i, pressed: false }));
     expect(screen.getByText('Custom theme builder')).toBeInTheDocument();
-    expect(await screen.findByText('Ctrl+Shift+Esc opens the Windows Task Manager')).toBeInTheDocument();
+    expect(await screen.findByText('Windows default')).toBeInTheDocument();
   });
 
   it('Settings: Replace Task Manager toggles through the backend', async () => {
@@ -152,9 +152,10 @@ describe('pages', () => {
       </Providers>,
     );
     await userEvent.click(await screen.findByRole('button', { name: /Replace Task Manager \(Ctrl\+Shift\+Esc\)/ }));
-    expect(await screen.findByText('Ctrl+Shift+Esc opens Nexus')).toBeInTheDocument();
+    expect(await screen.findByText('Active')).toBeInTheDocument();
+    expect(screen.getByText('Ctrl+Shift+Esc, the taskbar menu and Ctrl+Alt+Del open Nexus.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Restore Windows Task Manager/ }));
-    expect(await screen.findByText('Ctrl+Shift+Esc opens the Windows Task Manager')).toBeInTheDocument();
+    expect(await screen.findByText('Windows default')).toBeInTheDocument();
   });
 
   it('Startup: lists items and toggles one', async () => {
