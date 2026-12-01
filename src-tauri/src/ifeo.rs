@@ -25,10 +25,13 @@ pub const BACKUP: &str = "NexusPreviousDebugger";
 pub enum ReplacementStatus {
     /// No debugger set: Ctrl+Shift+Esc opens the Windows Task Manager.
     Windows,
-    /// Our executable is registered.
-    Nexus { path: String },
-    /// Some other tool (e.g. Process Explorer) is registered.
-    Other { command: String },
+    /// Nexus is registered. `this_copy` is false when the registered path is
+    /// another copy of Nexus (e.g. a dev build or an older install location).
+    #[serde(rename_all = "camelCase")]
+    Nexus { path: String, this_copy: bool },
+    /// Some other tool (e.g. Process Explorer) is registered; `name` is a
+    /// friendly name for it derived from the command.
+    Other { command: String, name: String },
 }
 
 /// Builds the `Debugger` value for an executable path (always quoted).
@@ -67,12 +70,64 @@ pub fn status(reg: &dyn Registry, our_exe: &str) -> io::Result<ReplacementStatus
         Some(cmd) if cmd.trim().is_empty() => Ok(ReplacementStatus::Windows),
         Some(cmd) => {
             let exe = command_exe(&cmd);
-            if same_path(&exe, our_exe) || is_nexus_exe(&exe) {
-                Ok(ReplacementStatus::Nexus { path: exe })
+            if same_path(&exe, our_exe) {
+                Ok(ReplacementStatus::Nexus {
+                    path: exe,
+                    this_copy: true,
+                })
+            } else if is_nexus_exe(&exe) {
+                Ok(ReplacementStatus::Nexus {
+                    path: exe,
+                    this_copy: false,
+                })
             } else {
-                Ok(ReplacementStatus::Other { command: cmd })
+                let name = tool_name(&cmd);
+                Ok(ReplacementStatus::Other { command: cmd, name })
             }
         }
+    }
+}
+
+/// A friendly name for the tool behind a `Debugger` command, shown in the
+/// Settings card ("Another tool is active: Process Explorer").
+pub fn tool_name(command: &str) -> String {
+    let exe = command_exe(command);
+    let file = exe.rsplit(['\\', '/']).next().unwrap_or_default();
+    let stem = match file.len().checked_sub(4) {
+        Some(i) if file[i..].eq_ignore_ascii_case(".exe") => &file[..i],
+        _ => file,
+    };
+    let known = match stem.to_ascii_lowercase().as_str() {
+        "procexp" | "procexp64" | "procexp64a" => Some("Process Explorer"),
+        "systeminformer" => Some("System Informer"),
+        "processhacker" => Some("Process Hacker"),
+        "taskmgr" => Some("Windows Task Manager"),
+        _ => None,
+    };
+    if let Some(k) = known {
+        return k.to_string();
+    }
+    // "TaskManagerBeta" -> "Task Manager Beta", "my_tool-x64" -> "my tool x64".
+    let mut out = String::new();
+    let mut prev: Option<char> = None;
+    for c in stem.chars() {
+        let c = if c == '_' || c == '-' { ' ' } else { c };
+        if let Some(p) = prev {
+            let boundary = c.is_uppercase() && p.is_lowercase();
+            if boundary && !out.ends_with(' ') {
+                out.push(' ');
+            }
+        }
+        if !(c == ' ' && out.ends_with(' ')) {
+            out.push(c);
+        }
+        prev = Some(c);
+    }
+    let out = out.trim().to_string();
+    if out.is_empty() {
+        command.trim().to_string()
+    } else {
+        out
     }
 }
 
@@ -86,7 +141,7 @@ fn is_nexus_exe(exe: &str) -> bool {
 
 /// Registers `our_exe` as the Task Manager replacement.
 pub fn apply(reg: &mut dyn Registry, our_exe: &str) -> io::Result<ReplacementStatus> {
-    if let ReplacementStatus::Other { command } = status(reg, our_exe)? {
+    if let ReplacementStatus::Other { command, .. } = status(reg, our_exe)? {
         // Keep whatever was there so restore can put it back.
         reg.set_value(
             Hive::LocalMachine,
@@ -159,7 +214,8 @@ mod tests {
         assert_eq!(
             s,
             ReplacementStatus::Nexus {
-                path: EXE.to_string()
+                path: EXE.to_string(),
+                this_copy: true
             }
         );
         assert_eq!(
@@ -268,6 +324,111 @@ mod tests {
             status(&reg, EXE).unwrap(),
             ReplacementStatus::Nexus { .. }
         ));
+    }
+
+    fn set_debugger(reg: &mut MemRegistry, value: &str) {
+        reg.set_value(
+            Hive::LocalMachine,
+            IFEO_KEY,
+            DEBUGGER,
+            RegValue::String(value.into()),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn status_marks_this_copy_as_active() {
+        let mut reg = MemRegistry::new();
+        apply(&mut reg, EXE).unwrap();
+        assert_eq!(
+            status(&reg, EXE).unwrap(),
+            ReplacementStatus::Nexus {
+                path: EXE.into(),
+                this_copy: true
+            }
+        );
+        // Path comparison ignores case and slash style.
+        let lower = EXE.to_lowercase().replace('\\', "/");
+        assert!(matches!(
+            status(&reg, &lower).unwrap(),
+            ReplacementStatus::Nexus {
+                this_copy: true,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn status_reports_another_nexus_copy() {
+        let mut reg = MemRegistry::new();
+        set_debugger(&mut reg, r#""D:\dev\target\debug\nexus-taskmanager.exe""#);
+        assert_eq!(
+            status(&reg, EXE).unwrap(),
+            ReplacementStatus::Nexus {
+                path: r"D:\dev\target\debug\nexus-taskmanager.exe".into(),
+                this_copy: false
+            }
+        );
+    }
+
+    #[test]
+    fn status_names_the_other_tool() {
+        let mut reg = MemRegistry::new();
+        set_debugger(
+            &mut reg,
+            r#""C:\Program Files\Task Manager Beta\TaskManagerBeta.exe""#,
+        );
+        assert_eq!(
+            status(&reg, EXE).unwrap(),
+            ReplacementStatus::Other {
+                command: r#""C:\Program Files\Task Manager Beta\TaskManagerBeta.exe""#.into(),
+                name: "Task Manager Beta".into()
+            }
+        );
+        set_debugger(&mut reg, r"C:\Sysinternals\PROCEXP64.EXE /e");
+        match status(&reg, EXE).unwrap() {
+            ReplacementStatus::Other { name, .. } => assert_eq!(name, "Process Explorer"),
+            s => panic!("unexpected {s:?}"),
+        }
+    }
+
+    #[test]
+    fn blank_debugger_means_windows_default() {
+        let mut reg = MemRegistry::new();
+        set_debugger(&mut reg, "   ");
+        assert_eq!(status(&reg, EXE).unwrap(), ReplacementStatus::Windows);
+    }
+
+    #[test]
+    fn status_serializes_for_the_ui() {
+        let s = ReplacementStatus::Nexus {
+            path: "x".into(),
+            this_copy: false,
+        };
+        assert_eq!(
+            serde_json::to_value(&s).unwrap(),
+            serde_json::json!({"state": "nexus", "path": "x", "thisCopy": false})
+        );
+        let o = ReplacementStatus::Other {
+            command: "c".into(),
+            name: "n".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(&o).unwrap(),
+            serde_json::json!({"state": "other", "command": "c", "name": "n"})
+        );
+    }
+
+    #[test]
+    fn tool_names() {
+        assert_eq!(tool_name(r"C:\x\systeminformer.exe"), "System Informer");
+        assert_eq!(
+            tool_name(r#""C:\x\ProcessHacker.exe" -v"#),
+            "Process Hacker"
+        );
+        assert_eq!(tool_name(r"C:\x\my_cool-tool.exe"), "my cool tool");
+        assert_eq!(tool_name(r"C:\x\SuperTM.exe"), "Super TM");
+        assert_eq!(tool_name("tool"), "tool");
     }
 
     #[test]
