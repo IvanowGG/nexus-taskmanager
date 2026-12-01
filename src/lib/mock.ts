@@ -11,6 +11,7 @@ import type {
   ServiceInfo,
   Snapshot,
   StartupItem,
+  StartupSource,
   SystemInfo,
 } from './types';
 
@@ -226,6 +227,23 @@ function mockServices(): ServiceInfo[] {
 }
 
 /**
+ * Demo startup entries. `?startup=N` in the page URL pads the list to N
+ * entries (capped at 500) so long lists, scrolling and layout can be checked.
+ */
+export function mockStartup(search = typeof window !== 'undefined' ? window.location.search : ''): StartupItem[] {
+  const items = MOCK_STARTUP.map((s) => ({ ...s }));
+  const want = Math.min(500, Math.floor(Number(new URLSearchParams(search).get('startup')) || 0));
+  const sources: StartupSource[] = ['userRun', 'machineRun', 'machineRun32', 'userFolder', 'machineFolder'];
+  for (let i = items.length; i < want; i++) {
+    const n = String(i + 1).padStart(3, '0');
+    const source = sources[i % sources.length];
+    const exe = String.raw`C:\Program Files\Demo App ${n}\demo-app-${n}.exe`;
+    items.push({ name: `Demo App ${n}`, command: `"${exe}" --startup`, exe, source, enabled: i % 3 !== 0, needsAdmin: source.startsWith('machine') });
+  }
+  return items;
+}
+
+/**
  * Demo replacement state. `?replace=other|nexus|stale` in the page URL picks a
  * starting state so every variant of the Settings card can be previewed.
  */
@@ -248,7 +266,7 @@ export function createMockBackend(): Backend {
     settings = {};
   }
   let last: Snapshot | null = null;
-  const startup = MOCK_STARTUP.map((s) => ({ ...s }));
+  const startup = mockStartup();
   const services = mockServices();
   let replacement = initialReplacement();
   const descs = new Map(PROTOS.map((p) => [p.exe, p]));

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { smoothPath, windowValues } from '../lib/chartMath';
 import { formatBits, formatBytes, formatDuration, formatMhz, formatPercent, formatRate, niceMax } from '../lib/format';
 import { MESSAGES, translator } from '../lib/i18n';
-import { makeMockProcesses, makeMockSnapshot } from '../lib/mock';
+import { makeMockProcesses, makeMockSnapshot, mockStartup } from '../lib/mock';
 import { filterServices } from '../lib/services';
 import { DEFAULT_SETTINGS, effectiveAnimation, hotkeyFromEvent, normalizeSettings } from '../lib/settings';
 import { appendSnapshot, MAX_HISTORY, type LiveState } from '../lib/store';
@@ -187,5 +187,25 @@ describe('services and users helpers', () => {
     expect(historyPoints(60, 1000)).toBe(60);
     expect(historyPoints(60, 500)).toBe(120);
     expect(historyPoints(1, 1000)).toBe(10);
+  });
+});
+
+describe('mockStartup', () => {
+  it('returns the demo entries by default', () => {
+    expect(mockStartup('').length).toBe(6);
+  });
+
+  it('pads the list to ?startup=N with unique, valid entries', () => {
+    const items = mockStartup('?startup=40');
+    expect(items).toHaveLength(40);
+    expect(new Set(items.map((i) => `${i.source}:${i.name}`)).size).toBe(40);
+    expect(items[39].name).toBe('Demo App 040');
+    expect(items.filter((i) => i.needsAdmin).every((i) => i.source.startsWith('machine'))).toBe(true);
+  });
+
+  it('ignores junk and caps huge values', () => {
+    expect(mockStartup('?startup=abc')).toHaveLength(6);
+    expect(mockStartup('?startup=-5')).toHaveLength(6);
+    expect(mockStartup('?startup=100000')).toHaveLength(500);
   });
 });
