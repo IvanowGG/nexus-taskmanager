@@ -48,6 +48,14 @@ Nexus is an original, open-source process and performance monitor for Windows bu
 **Always there**
 - **Tray icon that is itself a live CPU/RAM meter**, with a tooltip and a **mini monitor** pop-up (left-click the tray icon, or run `nexus-taskmanager.exe --mini`).
 - Configurable **global hotkey** (default `Ctrl+Alt+Shift+N`) and single-instance behaviour.
+- **Ctrl+Shift+Esc status card** that says exactly what the shortcut opens right now — *Active* (Nexus), *Another tool active* (with that tool's name, e.g. Process Explorer), or *Windows default* — plus a one-time tip on first run.
+
+**Keyboard first** *(new in 1.1)*
+- `Delete` ends the selected task (asks first), `Ctrl+F` searches, `Ctrl+Tab` / `Ctrl+Shift+Tab` cycle through pages, `Ctrl+N` opens **Run new task** (optionally as administrator), `Ctrl+P` pauses updates.
+- `F1` (or `Ctrl+/`) shows every shortcut in a cheat-sheet dialog.
+
+**About**
+- An About page with the version, author, license and one-click links to the source, the releases page, the changelog and the issue tracker.
 
 ## Screenshots
 
@@ -60,6 +68,9 @@ Captured from the installed desktop app running on Windows 11 with **real data**
 | ![Services](docs/screenshots/services.png) **Services** | ![Details](docs/screenshots/details.png) **Details** |
 | ![Settings](docs/screenshots/settings.png) **Settings** — themes, fonts, density | ![Replace Task Manager](docs/screenshots/settings-replace.png) **Replace Task Manager** — detects a tool already registered |
 | ![Users](docs/screenshots/users.png) **Users** *(demo)* | ![Bulgarian](docs/screenshots/settings-bulgarian.png) **Български** UI, Glacier theme *(demo)* |
+| ![About](docs/screenshots/about.png) **About** — version, author, license, releases *(demo, 1.1)* | ![Ctrl+Shift+Esc card](docs/screenshots/settings-ctrl-shift-esc.png) **Ctrl+Shift+Esc card** — names the tool currently registered *(demo, 1.1)* |
+| ![Keyboard shortcuts](docs/screenshots/shortcuts.png) **Keyboard shortcuts** — `F1` *(demo, 1.1)* | ![Run new task](docs/screenshots/run-task.png) **Run new task** — `Ctrl+N` *(demo, 1.1)* |
+| ![First-run tip](docs/screenshots/first-run-tip.png) **First-run tip** for Ctrl+Shift+Esc *(demo, 1.1)* | |
 
 **Themes and backgrounds**
 
@@ -79,9 +90,24 @@ Captured from the installed desktop app running on Windows 11 with **real data**
 
 Requires Windows 10 or 11 (x64) with the WebView2 runtime (built into Windows 11; the installer fetches it if missing).
 
+### Upgrading (e.g. 1.0.0 → 1.1.0)
+
+1. Right-click the Nexus tray icon → **Quit** (closing the window only hides it to the tray).
+2. Run the new `Nexus.Task.Manager_x.y.z_x64-setup.exe`. It installs over the old version in the same folder (`%LOCALAPPDATA%\Nexus Task Manager`).
+3. Start Nexus again. Settings are kept, and so is Ctrl+Shift+Esc: the registered path does not change, so there is no UAC prompt and nothing to redo.
+
 ## Make Ctrl+Shift+Esc open Nexus
 
-Open **Settings → Replace Task Manager** and click **Replace Task Manager (Ctrl+Shift+Esc)**. Windows shows a UAC prompt, because the setting lives in `HKEY_LOCAL_MACHINE`. From then on **Ctrl+Shift+Esc**, *Task Manager* in the taskbar menu and the Ctrl+Alt+Del screen open Nexus. If Nexus is already running in the tray, the existing window is brought to the front.
+On first run Nexus shows a small tip that links straight to this setting. The card in **Settings → Replace Task Manager** always shows what the shortcut opens right now:
+
+| Status | Meaning |
+|---|---|
+| **Active** | Ctrl+Shift+Esc opens this copy of Nexus. |
+| **Another tool active** — *name* | Another program (for example Process Explorer) is registered; the card shows its name and command. Nexus can take over and will put that tool back when you restore. |
+| **Another copy of Nexus** | A different Nexus executable is registered (e.g. a dev build); one click points it at this copy. |
+| **Windows default** | Ctrl+Shift+Esc opens the built-in Task Manager. |
+
+To switch, open **Settings → Replace Task Manager** and click **Replace Task Manager (Ctrl+Shift+Esc)**. Windows shows a UAC prompt, because the setting lives in `HKEY_LOCAL_MACHINE`. From then on **Ctrl+Shift+Esc**, *Task Manager* in the taskbar menu and the Ctrl+Alt+Del screen open Nexus. If Nexus is already running in the tray, the existing window is brought to the front.
 
 **How it works.** Nexus uses the standard, documented *Image File Execution Options* mechanism (the same one Sysinternals Process Explorer uses):
 
@@ -113,13 +139,16 @@ You can always start the original with `C:\Windows\System32\taskmgr.exe` only af
 | Action | How |
 |---|---|
 | Search processes | `Ctrl+F`, type; `Esc` clears |
-| Switch pages | `Ctrl+1` … `Ctrl+6`, `Ctrl+,` for Settings |
-| End the selected task | `Delete` or right-click → *End task* |
+| Switch pages | `Ctrl+Tab` / `Ctrl+Shift+Tab`, `Ctrl+1` … `Ctrl+6`, `Ctrl+,` for Settings |
+| End the selected task | `Delete` (asks first) or right-click → *End task* |
 | Expand / collapse a group | `→` / `←`, `Enter`, or double-click |
+| Context menu for the selected row | `Shift+F10` or the Menu key |
+| Run a program, folder, document or URL | `Ctrl+N` (tick *administrative privileges* for a UAC-elevated start) |
+| Pause / resume live updates | `Ctrl+P` or the pause button in the title bar |
+| See every shortcut | `F1` or `Ctrl+/` |
 | Show / hide Nexus from anywhere | global hotkey (default `Ctrl+Alt+Shift+N`) |
 | Mini monitor | left-click the tray icon, or `nexus-taskmanager.exe --mini` |
 | Start hidden in the tray | `nexus-taskmanager.exe --minimized` |
-| Pause live updates | pause button in the title bar |
 
 ## Configuration
 
@@ -170,10 +199,11 @@ nexus-taskmanager/
 │     ├─ helper.rs                privileged ops re-run through UAC "runas"
 │     ├─ settings.rs, tray.rs     settings.json, live tray icon rendering
 │     └─ win/                     Win32 wrappers: PDH disks, icons + version info, services (SCM),
-│                                 sessions (WTS), app windows, TCP/UDP owners, priority, elevation
+│                                 sessions (WTS), app windows, TCP/UDP owners, priority, elevation,
+│                                 shell launching (Run new task, project links)
 └─ src/                           React + TypeScript UI (Vite, Framer Motion)
    ├─ lib/                        API (Tauri or demo data), live store, process grouping/tree,
-   │                              settings, themes, i18n (EN/BG)
+   │                              settings, themes, i18n (EN/BG), shortcuts, Ctrl+Shift+Esc status
    ├─ components/                 virtualized ProcessTable, Chart, Background, dialogs, menus …
    └─ pages/                      Processes, Performance, Startup, Services, Users, Details, Settings, Mini
 ```
@@ -189,15 +219,15 @@ npm run lint && npm run typecheck && npm test             # ESLint, tsc, Vitest 
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
-- **Rust:** unit tests for the collector math and classification, process trees, PDH parsing, the IFEO toggle and startup-app logic (against `MemRegistry`), helper-argument round trips, settings, tray rendering, plus live smoke tests of the Windows APIs (services, sessions, sockets, icons).
-- **UI:** Vitest + Testing Library tests for formatting, settings normalisation, theme contrast, translations, process grouping/tree/sort, the table (sorting, expanding, keyboard), dialogs, Settings, Startup and an end-to-end App test against the demo data source.
+- **Rust:** unit tests for the collector math and classification, process trees, PDH parsing, the IFEO toggle, Ctrl+Shift+Esc status (tool names, other Nexus copies) and startup-app logic (against `MemRegistry`, never the real registry), Run-dialog command parsing and the link allow-list, helper-argument round trips, settings, tray rendering, plus live smoke tests of the Windows APIs (services, sessions, sockets, icons).
+- **UI:** Vitest + Testing Library tests for keyboard shortcuts, the Ctrl+Shift+Esc status card and first-run tip, the About page, Run new task, formatting, settings normalisation, theme contrast, translations, process grouping/tree/sort, the table (sorting, expanding, keyboard), dialogs, Settings, Startup and an end-to-end App test against the demo data source.
 - CI runs all of it on `windows-latest`; tags build the NSIS/MSI installers and attach them to a GitHub Release.
 
 ## Roadmap
 
 - Per-process network throughput (needs ETW)
 - Efficiency mode (EcoQoS) and process suspend/resume
-- Run new task dialog and restart-explorer shortcut
+- Restart Windows Explorer shortcut
 - More languages
 
 ## Credits
@@ -209,6 +239,12 @@ cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings &
 
 Nexus Task Manager is an independent project and is not affiliated with or endorsed by Microsoft. Its name, logo and icons are original.
 
+## Author
+
+**Ivailo Ivanov** — [@IvanowGG](https://github.com/IvanowGG)
+
+Nexus Task Manager is designed, built and maintained by Ivailo Ivanov. Bug reports and ideas are welcome in [Issues](https://github.com/IvanowGG/nexus-taskmanager/issues); see [CONTRIBUTING.md](CONTRIBUTING.md) for pull requests.
+
 ## License
 
-[MIT](LICENSE) © Ivailo Ivanov
+[MIT](LICENSE) © 2026 Ivailo Ivanov
