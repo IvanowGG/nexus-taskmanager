@@ -18,18 +18,23 @@ export interface DialogProps {
 
 export function Dialog({ open, title, icon = 'alert', tone = 'default', children, confirmLabel, cancelLabel, onConfirm, onCancel, busy, extra }: DialogProps) {
   const confirmRef = useRef<HTMLButtonElement>(null);
+  // Keep the latest callback without re-running the focus effect on every render.
+  const cancelRef = useRef(onCancel);
+  useEffect(() => {
+    cancelRef.current = onCancel;
+  }, [onCancel]);
   useEffect(() => {
     if (!open) return;
     const t = setTimeout(() => confirmRef.current?.focus(), 30);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel();
+      if (e.key === 'Escape') cancelRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => {
       clearTimeout(t);
       window.removeEventListener('keydown', onKey);
     };
-  }, [open, onCancel]);
+  }, [open]);
 
   return (
     <AnimatePresence>
