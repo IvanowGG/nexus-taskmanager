@@ -1,0 +1,22 @@
+# agent / tooling
+.claude/
+CLAUDE.md
+AGENTS.md
+.iway/
+*.skill
+skills/
+.cursor/
+.env
+
+# build output
+node_modules/
+dist/
+target/
+bin/
+obj/
+__pycache__/
+.venv/
+*.db
+src-tauri/gen/schemas/
+*.tsbuildinfo
+coverage/
