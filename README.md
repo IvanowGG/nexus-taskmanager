@@ -73,8 +73,8 @@ Captured from the installed desktop app running on Windows 11 with **real data**
 ## Install
 
 1. Download the latest installer from **[Releases](https://github.com/IvanowGG/nexus-taskmanager/releases/latest)**:
-   - `Nexus Task Manager_x.y.z_x64-setup.exe` — per-user NSIS installer (no admin needed), or
-   - `Nexus Task Manager_x.y.z_x64_en-US.msi` — MSI package.
+   - `Nexus.Task.Manager_x.y.z_x64-setup.exe` — per-user NSIS installer (no admin needed), or
+   - `Nexus.Task.Manager_x.y.z_x64_en-US.msi` — MSI package.
 2. Run it and start **Nexus Task Manager** from the Start menu.
 
 Requires Windows 10 or 11 (x64) with the WebView2 runtime (built into Windows 11; the installer fetches it if missing).
