@@ -36,6 +36,10 @@ jobs:
             - `*-setup.exe` — NSIS installer (per-user, no admin needed)
             - `*.msi` — MSI package
 
+            Upgrading: right-click the Nexus tray icon -> Quit, then run the new setup .exe. It installs over the previous version; settings and the Ctrl+Shift+Esc setup are kept.
+
             See CHANGELOG.md for what changed. To make Ctrl+Shift+Esc open Nexus, use Settings -> Replace Task Manager.
+
+            Nexus Task Manager by Ivailo Ivanov (@IvanowGG), MIT License.
           releaseDraft: false
           prerelease: false
