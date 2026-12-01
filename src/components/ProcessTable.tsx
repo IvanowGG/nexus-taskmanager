@@ -279,7 +279,8 @@ export function ProcessTable(p: ProcessTableProps) {
       p.onSelect(row);
     };
     const page = Math.max(1, Math.floor(viewport / p.rowHeight) - 1);
-    switch (e.key) {
+    const key = e.key === 'F10' && e.shiftKey ? 'ContextMenu' : e.key;
+    switch (key) {
       case 'ArrowDown':
         return go(cur + 1);
       case 'ArrowUp':

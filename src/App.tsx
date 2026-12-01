@@ -1,15 +1,21 @@
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Background } from './components/Background';
 import { Sidebar, TitleBar } from './components/Chrome';
-import { PAGES, type PageId } from './lib/pages';
+import { ReplaceTip } from './components/ReplaceTip';
+import { RunTaskDialog } from './components/RunTaskDialog';
+import { ShortcutsDialog } from './components/ShortcutsDialog';
+import type { PageId } from './lib/pages';
 import { ToastProvider } from './components/Toast';
 import { getBackend, type Backend } from './lib/api';
 import { I18nContext, translator } from './lib/i18n';
 import { effectiveAnimation } from './lib/settings';
 import { SettingsProvider, useSettings } from './lib/settingsContext';
+import { PAGE_ORDER, cyclePage, isTypingTarget, shortcutAction } from './lib/shortcuts';
 import { liveStore } from './lib/store';
+import type { ReplacementStatus } from './lib/types';
 import { applyTheme, presetById } from './lib/themes';
+import { AboutPage } from './pages/AboutPage';
 import { DetailsPage } from './pages/DetailsPage';
 import { MiniView } from './pages/MiniView';
 import { PerformancePage } from './pages/PerformancePage';
@@ -86,40 +92,104 @@ function Shell({ children }: { children: (backend: Backend | null, animation: Re
   );
 }
 
+function initialPage(): PageId {
+  const h = window.location.hash.replace('#', '');
+  return (PAGE_ORDER as string[]).includes(h) ? (h as PageId) : 'processes';
+}
+
+/** Page transition: slide in the direction of travel through the sidebar. */
+const pageVariants = {
+  enter: ({ dir, animation }: { dir: number; animation: string }) => ({ opacity: 0, x: animation === 'full' ? dir * 18 : 0, y: 0 }),
+  center: { opacity: 1, x: 0, y: 0 },
+  exit: ({ dir, animation }: { dir: number; animation: string }) => ({ opacity: 0, x: animation === 'full' ? dir * -10 : 0 }),
+};
+
 function MainWindow({ backend, animation }: { backend: Backend | null; animation: ReturnType<typeof effectiveAnimation> }) {
   const { settings } = useSettings();
-  const initial = (() => {
-    const h = window.location.hash.replace('#', '');
-    return (PAGES.some((p) => p.id === h) || h === 'settings' ? h : 'processes') as PageId;
-  })();
-  const [page, setPage] = useState<PageId>(initial);
+  const [page, setPageState] = useState<PageId>(initialPage);
+  const [dir, setDir] = useState(1);
   const [query, setQuery] = useState('');
   const [paused, setPaused] = useState(false);
   const [focusPid, setFocusPid] = useState<number | null>(null);
+  const [settingsSection, setSettingsSection] = useState<string | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [runOpen, setRunOpen] = useState(false);
+  const [replaceStatus, setReplaceStatus] = useState<ReplacementStatus | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const pageRef = useRef(page);
+  const pausedRef = useRef(false);
+  useEffect(() => {
+    pageRef.current = page;
+  }, [page]);
+
+  const setPage = useCallback((next: PageId) => {
+    const cur = pageRef.current;
+    if (next === cur) return;
+    setDir(PAGE_ORDER.indexOf(next) >= PAGE_ORDER.indexOf(cur) ? 1 : -1);
+    pageRef.current = next;
+    setPageState(next);
+  }, []);
+
+  const togglePause = useCallback(() => {
+    const next = !pausedRef.current;
+    pausedRef.current = next;
+    setPaused(next);
+    void backend?.setPaused(next);
+  }, [backend]);
 
   useEffect(() => {
+    if (!backend) return;
+    let alive = true;
+    backend
+      .taskmgrStatus()
+      .then((s) => alive && setReplaceStatus(s))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [backend]);
+
+  const modalOpen = helpOpen || runOpen;
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.key.toLowerCase() === 'f') {
-        e.preventDefault();
-        searchRef.current?.focus();
-        searchRef.current?.select();
-      } else if (e.ctrlKey && /^[1-6]$/.test(e.key)) {
-        e.preventDefault();
-        setPage(PAGES[Number(e.key) - 1].id);
-      } else if (e.ctrlKey && e.key === ',') {
-        e.preventDefault();
-        setPage('settings');
+      const action = shortcutAction(e, isTypingTarget(e.target));
+      if (!action) return;
+      // While a dialog is open only its own keys (Esc, Enter) apply.
+      if (modalOpen && action.type !== 'help') return;
+      e.preventDefault();
+      switch (action.type) {
+        case 'search':
+          if (pageRef.current === 'settings' || pageRef.current === 'about' || pageRef.current === 'performance' || pageRef.current === 'users') setPage('processes');
+          requestAnimationFrame(() => {
+            searchRef.current?.focus();
+            searchRef.current?.select();
+          });
+          break;
+        case 'page':
+          setPage(action.page);
+          break;
+        case 'cycle':
+          setPage(cyclePage(pageRef.current, action.dir));
+          break;
+        case 'help':
+          setRunOpen(false);
+          setHelpOpen((o) => !o);
+          break;
+        case 'runTask':
+          setRunOpen(true);
+          break;
+        case 'pause':
+          togglePause();
+          break;
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [modalOpen, setPage, togglePause]);
 
-  const togglePause = () => {
-    const next = !paused;
-    setPaused(next);
-    void backend?.setPaused(next);
+  const openReplaceSettings = () => {
+    setSettingsSection('replace');
+    setPage('settings');
   };
 
   const bodies: Record<PageId, ReactNode> = {
@@ -138,33 +208,56 @@ function MainWindow({ backend, animation }: { backend: Backend | null; animation
     services: <ServicesPage query={query} />,
     users: <UsersPage />,
     details: <DetailsPage key={focusPid ?? 'none'} query={query} focusPid={focusPid} />,
-    settings: <SettingsPage />,
+    settings: (
+      <SettingsPage
+        focusSection={settingsSection}
+        onSectionShown={() => setSettingsSection(null)}
+        onReplaceStatus={setReplaceStatus}
+        onOpenAbout={() => setPage('about')}
+      />
+    ),
+    about: <AboutPage onShortcuts={() => setHelpOpen(true)} />,
   };
 
   const themeKey = `${settings.theme}-${settings.accent}`;
+  const t = translator(settings.language);
   return (
     <div className="app">
       <Background bg={settings.background} animation={animation} themeKey={themeKey} />
-      <TitleBar ref={searchRef} backend={backend} query={query} onQuery={setQuery} paused={paused} onPause={togglePause} />
+      <TitleBar
+        ref={searchRef}
+        backend={backend}
+        query={query}
+        onQuery={setQuery}
+        paused={paused}
+        onPause={togglePause}
+        onRunTask={() => setRunOpen(true)}
+        onShortcuts={() => setHelpOpen(true)}
+      />
       <div className="app-body">
         <Sidebar page={page} onPage={setPage} />
         <main className="content">
-          <AnimatePresence mode="wait" initial={false}>
+          <AnimatePresence mode="popLayout" initial={false} custom={{ dir, animation }}>
             <motion.div
               key={page}
               className="page-wrap"
-              initial={{ opacity: 0, y: animation === 'full' ? 10 : 0 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: animation === 'full' ? -6 : 0 }}
-              transition={{ duration: animation === 'none' ? 0 : animation === 'subtle' ? 0.12 : 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+              custom={{ dir, animation }}
+              variants={pageVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              transition={{ duration: animation === 'none' ? 0 : animation === 'subtle' ? 0.12 : 0.24, ease: [0.2, 0.8, 0.2, 1] }}
             >
               {bodies[page]}
             </motion.div>
           </AnimatePresence>
         </main>
       </div>
-      {backend?.kind === 'mock' && <div className="demo-badge">{translator(settings.language)('common.demo')}</div>}
-      {paused && <div className="paused-badge">{translator(settings.language)('title.resume')}…</div>}
+      {backend?.kind === 'mock' && <div className="demo-badge">{t('common.demo')}</div>}
+      {paused && <div className="paused-badge">{t('title.resume')}…</div>}
+      {page !== 'settings' && <ReplaceTip status={replaceStatus} onSetup={openReplaceSettings} />}
+      <ShortcutsDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <RunTaskDialog open={runOpen} onClose={() => setRunOpen(false)} />
     </div>
   );
 }
