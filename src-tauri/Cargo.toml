@@ -1,6 +1,6 @@
 [package]
 name = "nexus-taskmanager"
-version = "1.1.0"
+version = "1.1.1"
 description = "A beautiful, themeable replacement for the Windows Task Manager"
 authors = ["Ivailo Ivanov"]
 license = "MIT"

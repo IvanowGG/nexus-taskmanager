@@ -181,7 +181,7 @@ npm run tauri dev       # run the desktop app with hot reload
 npm run tauri build     # installers in src-tauri/target/release/bundle/{nsis,msi}
 ```
 
-`npm run dev` runs only the UI in a browser with the built-in demo data source.
+`npm run dev` runs only the UI in a browser with the built-in demo data source. Add `?startup=60` to the URL (e.g. `http://localhost:1430/?startup=60#startup`) to pad the demo Startup list for checking long lists.
 
 ## Architecture
 
@@ -216,11 +216,13 @@ nexus-taskmanager/
 
 ```bash
 npm run lint && npm run typecheck && npm test             # ESLint, tsc, Vitest + Testing Library
+npm run test:e2e                                          # Playwright layout tests in the installed Edge
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
 - **Rust:** unit tests for the collector math and classification, process trees, PDH parsing, the IFEO toggle, Ctrl+Shift+Esc status (tool names, other Nexus copies) and startup-app logic (against `MemRegistry`, never the real registry), Run-dialog command parsing and the link allow-list, helper-argument round trips, settings, tray rendering, plus live smoke tests of the Windows APIs (services, sessions, sockets, icons).
 - **UI:** Vitest + Testing Library tests for keyboard shortcuts, the Ctrl+Shift+Esc status card and first-run tip, the About page, Run new task, formatting, settings normalisation, theme contrast, translations, process grouping/tree/sort, the table (sorting, expanding, keyboard), dialogs, Settings, Startup and an end-to-end App test against the demo data source.
+- **Layout (Playwright):** in a real browser (the installed Edge, no browser download) at the minimum, default and a large window size, every list page is scrolled with the mouse wheel until its last entry is fully in view (Startup with 60 entries, Services, Users, Settings, About, and the virtualised Processes/Details tables), and no card is squashed below its content.
 - CI runs all of it on `windows-latest`; tags build the NSIS/MSI installers and attach them to a GitHub Release.
 
 ## Roadmap

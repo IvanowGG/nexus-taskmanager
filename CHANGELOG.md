@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.1] - 2026-12-01
+
+### Fixed
+- Startup apps: the list can be scrolled again. Entries below the bottom of the window were unreachable, because the list card shrank to the window height and clipped its rows instead of scrolling; the rows now scroll inside the card under fixed column headers, like Services.
+- Startup apps: at the smallest window size the Status column (with the on/off toggles) was cut off on the right; the columns now fit.
+- About: at small window heights the header card (logo, version, buttons) was squashed and clipped instead of the page scrolling.
+- Root cause for both: page sections are flex items, and a card that clips its corners (`overflow: hidden`) may shrink to nothing in a flex column. Page sections now keep their natural height; only the regions built to scroll on their own fill the window.
+
+### Added
+- Playwright layout tests (`npm run test:e2e`, run in CI) that scroll every list page with the mouse wheel at three window sizes and check the last entry is fully visible.
+- Demo data: `?startup=N` pads the Startup list for testing long lists.
+
 ## [1.1.0] - 2026-12-01
 
 ### Added
@@ -39,5 +51,6 @@ All notable changes to this project are documented here. The format follows
 - "Replace Task Manager (Ctrl+Shift+Esc)" via Image File Execution Options with a one-click, fully reversible restore.
 - NSIS and MSI installers built by GitHub Actions.
 
+[1.1.1]: https://github.com/IvanowGG/nexus-taskmanager/releases/tag/v1.1.1
 [1.1.0]: https://github.com/IvanowGG/nexus-taskmanager/releases/tag/v1.1.0
 [1.0.0]: https://github.com/IvanowGG/nexus-taskmanager/releases/tag/v1.0.0
