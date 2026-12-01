@@ -81,6 +81,8 @@ export interface Settings {
   language: Language;
   confirmEndTask: boolean;
   heatmap: boolean;
+  /** The first-run "make Ctrl+Shift+Esc open Nexus" tip was dismissed. */
+  replaceTipDismissed: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -108,6 +110,7 @@ export const DEFAULT_SETTINGS: Settings = {
   language: 'en',
   confirmEndTask: true,
   heatmap: true,
+  replaceTipDismissed: false,
 };
 
 export const REFRESH_CHOICES = [500, 1000, 2000, 5000];
@@ -178,6 +181,7 @@ export function normalizeSettings(raw: unknown): Settings {
     language: oneOf(o.language, ['en', 'bg'] as const, d.language),
     confirmEndTask: bool(o.confirmEndTask, d.confirmEndTask),
     heatmap: bool(o.heatmap, d.heatmap),
+    replaceTipDismissed: bool(o.replaceTipDismissed, d.replaceTipDismissed),
   };
 }
 

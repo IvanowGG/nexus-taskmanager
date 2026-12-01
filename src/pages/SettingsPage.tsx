@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { Icon, type IconName } from '../components/Icon';
+import { Keys } from '../components/ShortcutsDialog';
 import { useToast } from '../components/Toast';
 import { Row, Segmented, Slider, Toggle } from '../components/controls';
 import { errorMessage, getBackend } from '../lib/api';
@@ -17,6 +18,7 @@ import {
   type Language,
 } from '../lib/settings';
 import { useSettings } from '../lib/settingsContext';
+import { describeReplacement } from '../lib/replace';
 import { ACCENTS, PRESETS, presetById, type ThemeColors } from '../lib/themes';
 import type { ReplacementStatus, SystemInfo } from '../lib/types';
 
@@ -60,9 +62,9 @@ async function loadImage(file: File, maxSide = 1920): Promise<string> {
   }
 }
 
-function Section({ id, icon, title, children }: { id: string; icon: IconName; title: string; children: React.ReactNode }) {
+function Section({ id, icon, title, flash, children }: { id: string; icon: IconName; title: string; flash?: boolean; children: React.ReactNode }) {
   return (
-    <section id={id} className="card set-section">
+    <section id={id} className={`card set-section${flash ? ' flash' : ''}`}>
       <h2>
         <span className="set-icon">
           <Icon name={icon} size={16} />
@@ -132,9 +134,10 @@ function HotkeyInput({ value, onChange }: { value: string; onChange: (v: string)
   );
 }
 
-function ReplaceCard({ info }: { info: SystemInfo | null }) {
+function ReplaceCard({ info, onStatus }: { info: SystemInfo | null; onStatus?: (s: ReplacementStatus) => void }) {
   const { t } = useT();
   const toast = useToast();
+  const { update } = useSettings();
   const [status, setStatus] = useState<ReplacementStatus | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -150,6 +153,8 @@ function ReplaceCard({ info }: { info: SystemInfo | null }) {
       const b = await getBackend();
       const s = await b.taskmgrSet(replace);
       setStatus(s);
+      onStatus?.(s);
+      if (replace) update({ replaceTipDismissed: true });
       toast(replace ? t('set.replaceDone') : t('set.restoreDone'), 'success');
     } catch (e) {
       const msg = errorMessage(e);
@@ -159,29 +164,41 @@ function ReplaceCard({ info }: { info: SystemInfo | null }) {
     }
   };
 
-  const state = status?.state ?? 'windows';
+  const view = describeReplacement(status);
   return (
     <>
       <p className="muted">{t('set.replaceHint')}</p>
-      <div className={`replace-status state-${state}`}>
-        <span className="pulse-dot" />
-        <span>
-          {state === 'nexus'
-            ? t('set.replaceStatus.nexus')
-            : state === 'other' && status?.state === 'other'
-              ? t('set.replaceStatus.other', { cmd: status.command })
-              : t('set.replaceStatus.windows')}
+      <motion.div key={view.tone} className={`replace-status tone-${view.tone}`} role="status" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}>
+        <span className="replace-keys" aria-hidden="true">
+          <Keys combo={['Ctrl', 'Shift', 'Esc']} />
         </span>
-      </div>
+        <div className="replace-text">
+          <span className="replace-badge">
+            <span className="pulse-dot" />
+            {t(view.badge)}
+            {status?.state === 'other' && <b className="replace-tool">{status.name}</b>}
+          </span>
+          <span className="muted small">{t(view.detail, view.vars)}</span>
+          {status?.state === 'other' && (
+            <code className="replace-cmd" title={t('set.replace.command')}>
+              {status.command}
+            </code>
+          )}
+        </div>
+      </motion.div>
       <div className="replace-actions">
-        <button className="btn btn-primary" disabled={busy || state === 'nexus'} onClick={() => void set(true)}>
-          <Icon name="shield" size={15} /> {t('set.replaceBtn')}
+        <button className="btn btn-primary" disabled={busy || !view.canReplace} onClick={() => void set(true)}>
+          <Icon name="shield" size={15} /> {t(view.replaceLabel, view.vars)}
         </button>
-        <button className="btn" disabled={busy || state !== 'nexus'} onClick={() => void set(false)}>
+        <button className="btn" disabled={busy || !view.canRestore} onClick={() => void set(false)}>
           <Icon name="refresh" size={15} /> {t('set.restoreBtn')}
         </button>
       </div>
-      {!info?.elevated && <p className="muted small">{t('set.replaceUac')}</p>}
+      {!info?.elevated && (
+        <p className="muted small replace-uac">
+          <Icon name="shield" size={13} /> {t('set.replaceUac')}
+        </p>
+      )}
       <details className="how">
         <summary>{t('set.replaceHow')}</summary>
         <p className="muted small">{t('set.replaceHowBody')}</p>
@@ -192,18 +209,72 @@ function ReplaceCard({ info }: { info: SystemInfo | null }) {
   );
 }
 
-export function SettingsPage() {
+export interface SettingsPageProps {
+  /** Section to scroll to when the page opens (e.g. "replace" from the first-run tip). */
+  focusSection?: string | null;
+  onSectionShown?: () => void;
+  onReplaceStatus?: (s: ReplacementStatus) => void;
+  onOpenAbout?: () => void;
+}
+
+export function SettingsPage({ focusSection, onSectionShown, onReplaceStatus, onOpenAbout }: SettingsPageProps = {}) {
   const { t } = useT();
   const toast = useToast();
   const { settings, update, reset } = useSettings();
   const [info, setInfo] = useState<SystemInfo | null>(null);
+  const [activeSection, setActiveSection] = useState('appearance');
+  const [flash, setFlash] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
   const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   useEffect(() => {
     getBackend()
       .then((b) => b.systemInfo())
       .then(setInfo)
       .catch(() => {});
+  }, []);
+
+  // Jump to a requested section (and briefly highlight it).
+  useEffect(() => {
+    if (!focusSection) return;
+    const id = setTimeout(() => {
+      document.getElementById(focusSection)?.scrollIntoView({ behavior: 'auto', block: 'start' });
+      setFlash(focusSection);
+      onSectionShown?.();
+    }, 80);
+    return () => clearTimeout(id);
+  }, [focusSection, onSectionShown]);
+  useEffect(() => {
+    if (!flash) return;
+    const off = setTimeout(() => setFlash(null), 1800);
+    return () => clearTimeout(off);
+  }, [flash]);
+
+  // Highlight the section in view in the side navigation: the last section
+  // whose top has scrolled past the upper third of the page (or the last one
+  // when scrolled to the bottom).
+  useEffect(() => {
+    const root = pageRef.current;
+    if (!root) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const sections = Array.from(root.querySelectorAll<HTMLElement>('section.set-section'));
+      if (!sections.length) return;
+      const top = root.getBoundingClientRect().top + root.clientHeight / 3;
+      const atBottom = root.scrollTop + root.clientHeight >= root.scrollHeight - 4;
+      let current = sections[0].id;
+      for (const s of sections) if (s.getBoundingClientRect().top <= top) current = s.id;
+      setActiveSection(atBottom && root.scrollTop > 0 ? sections[sections.length - 1].id : current);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    root.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      root.removeEventListener('scroll', onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, []);
 
   const current = settings.theme === 'custom' ? settings.customTheme : presetById(settings.theme).colors;
@@ -217,11 +288,11 @@ export function SettingsPage() {
     ['behavior', 'settings', 'set.behavior'],
     ['columns', 'columns', 'set.columns'],
     ['replace', 'shield', 'set.replace'],
-    ['about', 'info', 'set.about'],
+    ['maintenance', 'refresh', 'set.maintenance'],
   ];
 
   return (
-    <div className="page page-settings">
+    <div className="page page-settings" ref={pageRef}>
       <header className="page-head">
         <div>
           <h1>{t('set.title')}</h1>
@@ -231,8 +302,9 @@ export function SettingsPage() {
       <div className="settings-layout">
         <nav className="settings-nav">
           {nav.map(([id, icon, key]) => (
-            <a key={id} href={`#${id}`} onClick={(e) => {
+            <a key={id} href={`#${id}`} className={activeSection === id ? 'active' : undefined} aria-current={activeSection === id ? 'true' : undefined} onClick={(e) => {
               e.preventDefault();
+              setActiveSection(id);
               document.getElementById(id)?.scrollIntoView({ behavior: settings.animation === 'none' ? 'auto' : 'smooth', block: 'start' });
             }}>
               <Icon name={icon} size={15} /> {t(key)}
@@ -483,29 +555,27 @@ export function SettingsPage() {
             </div>
           </Section>
 
-          <Section id="replace" icon="shield" title={t('set.replace')}>
-            <ReplaceCard info={info} />
+          <Section id="replace" icon="shield" title={t('set.replace')} flash={flash === 'replace'}>
+            <ReplaceCard info={info} onStatus={onReplaceStatus} />
           </Section>
 
-          <Section id="about" icon="info" title={t('set.about')}>
-            <div className="about">
-              <img src="/logo.svg" alt="" width={56} height={56} />
-              <div>
-                <b>{t('appName')}</b>
-                <p className="muted small">{info ? t('set.version', { v: info.appVersion }) : ''}</p>
-                <p className="muted small">{info?.elevated ? t('set.elevated') : t('set.notElevated')}</p>
-                <p className="muted small mono">{info?.exePath}</p>
-              </div>
+          <Section id="maintenance" icon="refresh" title={t('set.maintenance')}>
+            <div className="maintenance">
+              <button
+                className="btn danger-soft"
+                onClick={() => {
+                  reset();
+                  toast(t('set.resetDone'), 'success');
+                }}
+              >
+                <Icon name="refresh" size={15} /> {t('set.reset')}
+              </button>
+              {onOpenAbout && (
+                <button className="btn" onClick={onOpenAbout}>
+                  <Icon name="info" size={15} /> {t('set.openAbout')}
+                </button>
+              )}
             </div>
-            <button
-              className="btn danger-soft"
-              onClick={() => {
-                reset();
-                toast(t('set.resetDone'), 'success');
-              }}
-            >
-              <Icon name="refresh" size={15} /> {t('set.reset')}
-            </button>
           </Section>
         </div>
       </div>

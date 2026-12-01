@@ -162,8 +162,10 @@ export type Priority = 'idle' | 'belowNormal' | 'normal' | 'aboveNormal' | 'high
 
 export type ReplacementStatus =
   | { state: 'windows' }
-  | { state: 'nexus'; path: string }
-  | { state: 'other'; command: string };
+  /** `thisCopy` is false when another copy of Nexus (e.g. a dev build) is registered. */
+  | { state: 'nexus'; path: string; thisCopy: boolean }
+  /** `name` is a friendly name for the other tool, e.g. "Process Explorer". */
+  | { state: 'other'; command: string; name: string };
 
 export interface KillResult {
   killed: number[];

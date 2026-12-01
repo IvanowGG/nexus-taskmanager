@@ -37,6 +37,10 @@ export interface Backend {
   listSessions(): Promise<SessionInfo[]>;
   taskmgrStatus(): Promise<ReplacementStatus>;
   taskmgrSet(replace: boolean): Promise<ReplacementStatus>;
+  /** "Run new task": a program, folder, document or URL, optionally as administrator. */
+  runTask(command: string, admin: boolean): Promise<void>;
+  /** Opens one of the project's GitHub pages in the default browser. */
+  openUrl(url: string): Promise<void>;
   showMain(): Promise<void>;
   hideMini(): Promise<void>;
   quit(): Promise<void>;
@@ -100,6 +104,8 @@ async function createTauriBackend(): Promise<Backend> {
     listSessions: () => invoke('list_sessions'),
     taskmgrStatus: () => invoke('taskmgr_status'),
     taskmgrSet: (replace) => invoke('taskmgr_set', { replace }),
+    runTask: (command, admin) => invoke('run_task', { command, admin }),
+    openUrl: (url) => invoke('open_url', { url }),
     showMain: () => invoke('show_main'),
     hideMini: () => invoke('hide_mini'),
     quit: () => invoke('quit_app'),

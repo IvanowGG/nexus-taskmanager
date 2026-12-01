@@ -180,7 +180,7 @@ const MOCK_INFO: SystemInfo = {
   ],
   elevated: false,
   exePath: 'C:\\Users\\alex\\AppData\\Local\\Nexus Task Manager\\nexus-taskmanager.exe',
-  appVersion: '1.0.0',
+  appVersion: __APP_VERSION__,
 };
 
 const MOCK_STARTUP: StartupItem[] = [
@@ -225,6 +225,18 @@ function mockServices(): ServiceInfo[] {
   }).sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
+/**
+ * Demo replacement state. `?replace=other|nexus|stale` in the page URL picks a
+ * starting state so every variant of the Settings card can be previewed.
+ */
+export function initialReplacement(search = typeof window !== 'undefined' ? window.location.search : ''): ReplacementStatus {
+  const mode = new URLSearchParams(search).get('replace');
+  if (mode === 'other') return { state: 'other', command: String.raw`"C:\Program Files\Task Manager Beta\TaskManagerBeta.exe"`, name: 'Task Manager Beta' };
+  if (mode === 'nexus') return { state: 'nexus', path: MOCK_INFO.exePath, thisCopy: true };
+  if (mode === 'stale') return { state: 'nexus', path: String.raw`D:\dev\nexus-taskmanager\target\debug\nexus-taskmanager.exe`, thisCopy: false };
+  return { state: 'windows' };
+}
+
 export function createMockBackend(): Backend {
   const base = makeMockProcesses();
   let tick = 0;
@@ -238,7 +250,7 @@ export function createMockBackend(): Backend {
   let last: Snapshot | null = null;
   const startup = MOCK_STARTUP.map((s) => ({ ...s }));
   const services = mockServices();
-  let replacement: ReplacementStatus = { state: 'windows' };
+  let replacement = initialReplacement();
   const descs = new Map(PROTOS.map((p) => [p.exe, p]));
 
   return {
@@ -312,8 +324,14 @@ export function createMockBackend(): Backend {
     ],
     taskmgrStatus: async () => replacement,
     taskmgrSet: async (replace) => {
-      replacement = replace ? { state: 'nexus', path: MOCK_INFO.exePath } : { state: 'windows' };
+      replacement = replace ? { state: 'nexus', path: MOCK_INFO.exePath, thisCopy: true } : { state: 'windows' };
       return replacement;
+    },
+    runTask: async (command) => {
+      if (!command.trim()) throw new Error('Type the name of a program, folder, document or website.');
+    },
+    openUrl: async (url) => {
+      window.open(url, '_blank', 'noopener');
     },
     showMain: async () => {},
     hideMini: async () => {},
